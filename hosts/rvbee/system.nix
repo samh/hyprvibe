@@ -290,22 +290,22 @@ in
     # Import the Hyprland flake module
     hyprland.nixosModules.default
     # Import your hardware configuration
-    ./hardware-configuration.nix
+    #./hardware-configuration.nix
   ];
 
   config = {
 
     # Boot configuration
-    boot = {
-      loader = {
-        systemd-boot.enable = true;
-        efi.canTouchEfiVariables = true;
-      };
-      kernelPackages = pkgs.linuxPackages_zen;
-    };
+    # boot = {
+    #   loader = {
+    #     systemd-boot.enable = true;
+    #     efi.canTouchEfiVariables = true;
+    #   };
+    #   kernelPackages = pkgs.linuxPackages_zen;
+    # };
 
     # System performance and maintenance
-    services.btrfs.autoScrub.enable = true;
+    # services.btrfs.autoScrub.enable = true;
     nix.settings.auto-optimise-store = true;
     nix.gc = {
       automatic = true;

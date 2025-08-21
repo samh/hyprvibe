@@ -18,10 +18,20 @@
     formatter.x86_64-linux = nixpkgs.legacyPackages.x86_64-linux.alejandra;
 
     nixosConfigurations = {
-      rvbee = nixpkgs.lib.nixosSystem {
+      # rvbee = nixpkgs.lib.nixosSystem {
+      #   system = "x86_64-linux";
+      #   modules = [
+      #     ./hosts/rvbee/system.nix
+      #     prettyswitch.nixosModules.default
+      #   ];
+      #   specialArgs = {
+      #     inherit hyprland;
+      #   };
+      # };
+      fwnixos = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
         modules = [
-          ./hosts/rvbee/system.nix
+          ./hosts/fwnixos/default.nix
           prettyswitch.nixosModules.default
         ];
         specialArgs = {
