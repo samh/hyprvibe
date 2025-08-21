@@ -1,4 +1,4 @@
-{ config, pkgs, hyprland, ... }:
+{ config, pkgs, lib, hyprland, ... }:
 
 let
   # Package groups
@@ -263,7 +263,7 @@ let
     drawing
   ];
   # Centralized wallpaper path used by hyprpaper and hyprlock
-  wallpaperPath = "/home/chrisf/build/config/hosts/rvbee/aesthetic_8_bit_art-wallpaper-3840x2160.jpg";
+  wallpaperPath = "${userHome}/build/config/hosts/rvbee/aesthetic_8_bit_art-wallpaper-3840x2160.jpg";
 
   # Script to import GITHUB_TOKEN into systemd --user environment
   setGithubTokenScript = pkgs.writeShellScript "set-github-token" ''
@@ -272,8 +272,20 @@ let
       systemctl --user set-environment GITHUB_TOKEN="$value"
     fi
   '';
+
+  # Derive username and home dir from module option
+  userName = config.hyprvibe.user;
+  userHome = "/home/${userName}";
+
 in
 {
+  # Expose module option to configure the username
+  options.hyprvibe.user = lib.mkOption {
+    type = lib.types.str;
+    default = "chrisf";
+    description = "Primary username used for Hyprvibe host configuration.";
+  };
+
   imports = [
     # Import the Hyprland flake module
     hyprland.nixosModules.default
@@ -281,416 +293,419 @@ in
     ./hardware-configuration.nix
   ];
 
-  # Boot configuration
-  boot = {
-    loader = {
-      systemd-boot.enable = true;
-      efi.canTouchEfiVariables = true;
-    };
-    kernelPackages = pkgs.linuxPackages_zen;
-  };
+  config = {
 
-  # System performance and maintenance
-  services.btrfs.autoScrub.enable = true;
-  nix.settings.auto-optimise-store = true;
-  nix.gc = {
-    automatic = true;
-    dates = "weekly";
-    options = "--delete-older-than 15d";
-  };
-
-  zramSwap = {
-    enable = true;
-    algorithm = "zstd";
-  };
-
-  # Automatic system updates
-  system.autoUpgrade = {
-    enable = true;
-    allowReboot = false;
-    dates = "02:00";
-  };
-
-  # Power management
-  powerManagement = {
-    enable = true;
-    cpuFreqGovernor = "performance";
-  };
-
-  # OOM configuration
-  systemd = {
-    slices."nix-daemon".sliceConfig = {
-      ManagedOOMMemoryPressure = "kill";
-      ManagedOOMMemoryPressureLimit = "95%";
-    };
-    services."nix-daemon" = {
-      serviceConfig = {
-        Slice = "nix-daemon.slice";
-        OOMScoreAdjust = 1000;
+    # Boot configuration
+    boot = {
+      loader = {
+        systemd-boot.enable = true;
+        efi.canTouchEfiVariables = true;
       };
-    };
-    user.services.kwalletd = {
-      description = "KWallet user daemon";
-      after = [ "default.target" ];
-      wantedBy = [ "default.target" ];
-      serviceConfig = {
-        ExecStart = "${pkgs.kdePackages.kwallet}/bin/kwalletd6";
-        Restart = "on-failure";
-      };
+      kernelPackages = pkgs.linuxPackages_zen;
     };
 
-    # Load GITHUB_TOKEN into the systemd user manager environment from a local secret file
-    user.services.set-github-token = {
-      description = "Set GITHUB_TOKEN in systemd --user environment from ~/.config/secrets/github_token";
-      after = [ "default.target" ];
-      wantedBy = [ "default.target" ];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        ExecStart = "${setGithubTokenScript}";
-      };
+    # System performance and maintenance
+    services.btrfs.autoScrub.enable = true;
+    nix.settings.auto-optimise-store = true;
+    nix.gc = {
+      automatic = true;
+      dates = "weekly";
+      options = "--delete-older-than 15d";
     };
-  };
 
-  # Networking
-  networking = {
-    hostName = "rvbee";
-    networkmanager.enable = true;
-    firewall = {
-      enable = false;
-    };
-  };
-
-  # Hardware configuration
-  hardware = {
-    bluetooth = {
+    zramSwap = {
       enable = true;
-      powerOnBoot = true;
-      # Enable experimental features (battery, LC3, etc.)
-      settings = {
-        General = {
-          Experimental = true;
+      algorithm = "zstd";
+    };
+
+    # Automatic system updates
+    system.autoUpgrade = {
+      enable = true;
+      allowReboot = false;
+      dates = "02:00";
+    };
+
+    # Power management
+    powerManagement = {
+      enable = true;
+      cpuFreqGovernor = "performance";
+    };
+
+    # OOM configuration
+    systemd = {
+      slices."nix-daemon".sliceConfig = {
+        ManagedOOMMemoryPressure = "kill";
+        ManagedOOMMemoryPressureLimit = "95%";
+      };
+      services."nix-daemon" = {
+        serviceConfig = {
+          Slice = "nix-daemon.slice";
+          OOMScoreAdjust = 1000;
+        };
+      };
+      user.services.kwalletd = {
+        description = "KWallet user daemon";
+        after = [ "default.target" ];
+        wantedBy = [ "default.target" ];
+        serviceConfig = {
+          ExecStart = "${pkgs.kdePackages.kwallet}/bin/kwalletd6";
+          Restart = "on-failure";
+        };
+      };
+
+      # Load GITHUB_TOKEN into the systemd user manager environment from a local secret file
+      user.services.set-github-token = {
+        description = "Set GITHUB_TOKEN in systemd --user environment from ~/.config/secrets/github_token";
+        after = [ "default.target" ];
+        wantedBy = [ "default.target" ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = "${setGithubTokenScript}";
         };
       };
     };
-    graphics = {
-      enable = true;
-      enable32Bit = true;
-    };
-    i2c.enable = true;
-    steam-hardware.enable = true;
-  };
 
-  # Services
-  services = {
-    fstrim.enable = true;
-    # Ensure brightnessctl udev rules are active
-    udev.packages = [ pkgs.brightnessctl ];
-    udisks2.enable = true;
-    gvfs.enable = true;
-    tumbler.enable = true;
-    # Bluetooth manager (tray + UI)
-    blueman.enable = true;
-    # Network service discovery for "Browse Network" in Thunar and SMB service discovery
-    avahi = {
-      enable = true;
-      nssmdns4 = true;
-    };
-    # Optional: allow mounting WebDAV as a filesystem (in addition to GVFS WebDAV)
-    davfs2.enable = true;
-    # Secret Service provider for GVFS credentials (SFTP/SMB/WebDAV)
-    gnome.gnome-keyring.enable = true;
-    # Display manager for Hyprland
-    displayManager.gdm = {
-      enable = true;
-      wayland = true;
-    };
-    printing.enable = true;
-    pipewire = {
-      enable = true;
-      alsa = {
-        enable = true;
-        support32Bit = true;
-      };
-      pulse.enable = true;
-      jack.enable = true;
-      wireplumber.enable = true;
-    };
-    openssh.enable = true;
-    tailscale.enable = true;
-    netdata.enable = true;
-    flatpak.enable = true;
-    # Atuin shell history service
-    atuin = {
-      enable = true;
-      # Optional: Configure a server for sync (uncomment and configure if needed)
-      # server = {
-      #   enable = true;
-      #   host = "0.0.0.0";
-      #   port = 8888;
-      # };
-    };
-  };
-
-  # Auto Tune
-  services.bpftune.enable = true;
-  programs.bcc.enable = true;
-
-  # Security
-  security = {
-    rtkit.enable = true;
-    polkit.enable = true;
-    sudo.wheelNeedsPassword = false;
-    pam.services = {
-      login.kwallet.enable = true;
-      gdm.kwallet.enable = true;
-      gdm-password.kwallet.enable = true;
-      hyprlock = { };
-      # Unlock GNOME Keyring on login for GVFS credentials
-      login.enableGnomeKeyring = true;
-      gdm-password.enableGnomeKeyring = true;
-    };
-  };
-
-  # Virtualization
-  virtualisation = {
-    libvirtd.enable = true;
-    docker = {
-      enable = true;
-      autoPrune = {
-        enable = true;
-        dates = "weekly";
+    # Networking
+    networking = {
+      hostName = "rvbee";
+      networkmanager.enable = true;
+      firewall = {
+        enable = false;
       };
     };
-  };
 
-  # No man pages
-  documentation.man.enable = false;
+    # Hardware configuration
+    hardware = {
+      bluetooth = {
+        enable = true;
+        powerOnBoot = true;
+        # Enable experimental features (battery, LC3, etc.)
+        settings = {
+          General = {
+            Experimental = true;
+          };
+        };
+      };
+      graphics = {
+        enable = true;
+        enable32Bit = true;
+      };
+      i2c.enable = true;
+      steam-hardware.enable = true;
+    };
 
-  # User configuration
-  users.users.chrisf = {
-    isNormalUser = true;
-    shell = pkgs.fish;
-    description = "Chris Fisher";
-    linger = true;
-    extraGroups = [
-      "networkmanager"
-      "wheel"
-      "adbusers"
-      "libvirtd"
-      "video"
-      "render"
-      "audio"
-      "docker"
-      "i2c"
-    ];
-    # Create Hyprland configuration directory and copy config
-    home = "/home/chrisf";
-  };
+    # Services
+    services = {
+      fstrim.enable = true;
+      # Ensure brightnessctl udev rules are active
+      udev.packages = [ pkgs.brightnessctl ];
+      udisks2.enable = true;
+      gvfs.enable = true;
+      tumbler.enable = true;
+      # Bluetooth manager (tray + UI)
+      blueman.enable = true;
+      # Network service discovery for "Browse Network" in Thunar and SMB service discovery
+      avahi = {
+        enable = true;
+        nssmdns4 = true;
+      };
+      # Optional: allow mounting WebDAV as a filesystem (in addition to GVFS WebDAV)
+      davfs2.enable = true;
+      # Secret Service provider for GVFS credentials (SFTP/SMB/WebDAV)
+      gnome.gnome-keyring.enable = true;
+      # Display manager for Hyprland
+      displayManager.gdm = {
+        enable = true;
+        wayland = true;
+      };
+      printing.enable = true;
+      pipewire = {
+        enable = true;
+        alsa = {
+          enable = true;
+          support32Bit = true;
+        };
+        pulse.enable = true;
+        jack.enable = true;
+        wireplumber.enable = true;
+      };
+      openssh.enable = true;
+      tailscale.enable = true;
+      netdata.enable = true;
+      flatpak.enable = true;
+      # Atuin shell history service
+      atuin = {
+        enable = true;
+        # Optional: Configure a server for sync (uncomment and configure if needed)
+        # server = {
+        #   enable = true;
+        #   host = "0.0.0.0";
+        #   port = 8888;
+        # };
+      };
+    };
 
-  # Copy Hyprland configuration to user's home
-  system.activationScripts.copyHyprlandConfig = ''
-    mkdir -p /home/chrisf/.config/hypr
-    cp ${./hyprland.conf} /home/chrisf/.config/hypr/hyprland.conf
-    # Render wallpaper path into hyprpaper/hyprlock configs
-    ${pkgs.gnused}/bin/sed "s#__WALLPAPER__#${wallpaperPath}#g" ${./hyprpaper.conf} > /home/chrisf/.config/hypr/hyprpaper.conf
-    ${pkgs.gnused}/bin/sed "s#__WALLPAPER__#${wallpaperPath}#g" ${./hyprlock.conf} > /home/chrisf/.config/hypr/hyprlock.conf
-    cp ${./hypridle.conf} /home/chrisf/.config/hypr/hypridle.conf
-    chown -R chrisf:users /home/chrisf/.config/hypr
-    # BTC script for hyprlock
-    cp ${./scripts/hyprlock-btc.sh} /home/chrisf/.config/hypr/hyprlock-btc.sh
-    chmod +x /home/chrisf/.config/hypr/hyprlock-btc.sh
-    
-    mkdir -p /home/chrisf/.config/waybar
-    cp ${./waybar.json} /home/chrisf/.config/waybar/config
-    # Theme and scripts for Waybar (cyberpunk aesthetic + custom modules)
-    cp ${./waybar.css} /home/chrisf/.config/waybar/style.css
-    mkdir -p /home/chrisf/.config/waybar/scripts
-    cp ${./scripts/waybar-dunst.sh} /home/chrisf/.config/waybar/scripts/waybar-dunst.sh
-    cp ${./scripts/waybar-public-ip.sh} /home/chrisf/.config/waybar/scripts/waybar-public-ip.sh
-    cp ${./scripts/waybar-amd-gpu.sh} /home/chrisf/.config/waybar/scripts/waybar-amd-gpu.sh
-    cp ${./scripts/waybar-weather.sh} /home/chrisf/.config/waybar/scripts/waybar-weather.sh
-    cp ${./scripts/waybar-brightness.sh} /home/chrisf/.config/waybar/scripts/waybar-brightness.sh
-    cp ${./scripts/waybar-btc.py} /home/chrisf/.config/waybar/scripts/waybar-btc.py
-    # CoinGecko BTC-only
-    cp ${./scripts/waybar-btc-coingecko.sh} /home/chrisf/.config/waybar/scripts/waybar-btc-coingecko.sh
-    cp ${./scripts/waybar-reboot.sh} /home/chrisf/.config/waybar/scripts/waybar-reboot.sh
-    cp ${./scripts/waybar-mpris.sh} /home/chrisf/.config/waybar/scripts/waybar-mpris.sh
-    chmod +x /home/chrisf/.config/waybar/scripts/*.sh
-    chmod +x /home/chrisf/.config/waybar/scripts/*.py || true
-    chown -R chrisf:users /home/chrisf/.config/waybar
-    
-    # Create Atuin Fish configuration
-    mkdir -p /home/chrisf/.config/fish/conf.d
-    cat > /home/chrisf/.config/fish/conf.d/atuin.fish << 'EOF'
-    # Atuin shell history integration
-    if command -q atuin
-      set -g ATUIN_SESSION (atuin uuid)
-      atuin init fish | source
-    end
-    EOF
-    chown -R chrisf:users /home/chrisf/.config/fish
-    # GitHub token export for fish, read from local untracked file if present
-    mkdir -p /home/chrisf/.config/secrets
-    chown -R chrisf:users /home/chrisf/.config/secrets
-    chmod 700 /home/chrisf/.config/secrets
-    cat > /home/chrisf/.config/fish/conf.d/github_token.fish << 'EOF'
-    if test -r /home/chrisf/.config/secrets/github_token
-      set -gx GITHUB_TOKEN (string trim (cat /home/chrisf/.config/secrets/github_token))
-    end
-    EOF
-    chown -R chrisf:users /home/chrisf/.config/fish
-    # Install crypto-price (u3mur4) for Waybar module
-    mkdir -p /home/chrisf/.local/bin
-    chown -R chrisf:users /home/chrisf/.local
-    runuser -l chrisf -c 'GOBIN=$HOME/.local/bin ${pkgs.go}/bin/go install github.com/u3mur4/crypto-price/cmd/crypto-price@latest' || true
+    # Auto Tune
+    services.bpftune.enable = true;
+    programs.bcc.enable = true;
 
-    # Apply GTK theming (Tokyo Night Dark + Papirus-Dark + Bibata cursor)
-    mkdir -p /home/chrisf/.config/gtk-3.0
-    cat > /home/chrisf/.config/gtk-3.0/settings.ini << 'EOF'
-    [Settings]
-    gtk-theme-name=Tokyonight-Dark-B
-    gtk-icon-theme-name=Papirus-Dark
-    gtk-cursor-theme-name=Bibata-Modern-Ice
-    gtk-cursor-theme-size=24
-    gtk-application-prefer-dark-theme=true
-    EOF
-    mkdir -p /home/chrisf/.config/gtk-4.0
-    cat > /home/chrisf/.config/gtk-4.0/settings.ini << 'EOF'
-    [Settings]
-    gtk-theme-name=Tokyonight-Dark-B
-    gtk-icon-theme-name=Papirus-Dark
-    gtk-cursor-theme-name=Bibata-Modern-Ice
-    gtk-cursor-theme-size=24
-    gtk-application-prefer-dark-theme=true
-    EOF
-    chown -R chrisf:users /home/chrisf/.config/gtk-3.0 /home/chrisf/.config/gtk-4.0
+    # Security
+    security = {
+      rtkit.enable = true;
+      polkit.enable = true;
+      sudo.wheelNeedsPassword = false;
+      pam.services = {
+        login.kwallet.enable = true;
+        gdm.kwallet.enable = true;
+        gdm-password.kwallet.enable = true;
+        hyprlock = { };
+        # Unlock GNOME Keyring on login for GVFS credentials
+        login.enableGnomeKeyring = true;
+        gdm-password.enableGnomeKeyring = true;
+      };
+    };
 
-    # Configure qt6ct to use Adwaita-Dark and Papirus icons for closer match
-    mkdir -p /home/chrisf/.config/qt6ct
-    cat > /home/chrisf/.config/qt6ct/qt6ct.conf << 'EOF'
-    [Appearance]
-    style=adwaita-dark
-    icon_theme=Papirus-Dark
-    standard_dialogs=gtk3
-    palette=
-    [Fonts]
-    fixed=@Variant(\0\0\0\x7f\0\0\0\n\0M\0o\0n\0o\0s\0p\0a\0c\0e\0\0\0\0\0\0\0\0\0\x1e\0\0\0\0\0\0\0\0\0\0\0\0\0\0)
-    general=@Variant(\0\0\0\x7f\0\0\0\n\0I\0n\0t\0e\0r\0\0\0\0\0\0\0\0\0\x1e\0\0\0\0\0\0\0\0\0\0\0\0\0\0)
-    [Interface]
-    double_click_interval=400
-    cursor_flash_time=1000
-    buttonbox_layout=0
-    keyboard_scheme=2
-    gui_effects=@Invalid()
-    wheel_scroll_lines=3
-    resolve_symlinks=true
-    single_click_activate=false
-    tabs_behavior=0
-    [SettingsWindow]
-    geometry=@ByteArray(AdnQywADAAAAAAAAB3wAAAQqAAAADwAAAB9AAAAEKgAAAA8AAAAAAAEAAAHfAAAAAQAAAAQAAAAfAAAABCg=)
-    [Troubleshooting]
-    force_raster_widgets=false
-    ignore_platform_theme=false
-    EOF
-    chown -R chrisf:users /home/chrisf/.config/qt6ct
-    # Install rofi brightness menu
-    install -m 0755 ${./scripts/rofi-brightness.sh} /home/chrisf/.local/bin/rofi-brightness
-    chown chrisf:users /home/chrisf/.local/bin/rofi-brightness
-  '';
+    # Virtualization
+    virtualisation = {
+      libvirtd.enable = true;
+      docker = {
+        enable = true;
+        autoPrune = {
+          enable = true;
+          dates = "weekly";
+        };
+      };
+    };
 
-  # Programs
-  programs = {
-    fish.enable = true;
-    adb.enable = true;
-    virt-manager.enable = true;
-    dconf.enable = true;
-    gamemode.enable = true;
-    thunar = {
-      enable = true;
-      plugins = with pkgs.xfce; [
-        thunar-archive-plugin
-        thunar-volman
+    # No man pages
+    documentation.man.enable = false;
+
+    # User configuration
+    users.users.${userName} = {
+      isNormalUser = true;
+      shell = pkgs.fish;
+      description = "Chris Fisher";
+      linger = true;
+      extraGroups = [
+        "networkmanager"
+        "wheel"
+        "adbusers"
+        "libvirtd"
+        "video"
+        "render"
+        "audio"
+        "docker"
+        "i2c"
       ];
+      # Create Hyprland configuration directory and copy config
+      home = userHome;
     };
-    steam = {
-      enable = true;
-      gamescopeSession.enable = true;
-      remotePlay.openFirewall = true;
-      dedicatedServer.openFirewall = true;
-    };
-    # Hyprland configuration
-    hyprland = {
-      enable = true;
-      xwayland.enable = true;
-    };
-  };
 
+    # Copy Hyprland configuration to user's home
+    system.activationScripts.copyHyprlandConfig = ''
+      mkdir -p ${userHome}/.config/hypr
+      cp ${./hyprland.conf} ${userHome}/.config/hypr/hyprland.conf
+      # Render wallpaper path into hyprpaper/hyprlock configs
+      ${pkgs.gnused}/bin/sed "s#__WALLPAPER__#${wallpaperPath}#g" ${./hyprpaper.conf} > ${userHome}/.config/hypr/hyprpaper.conf
+      ${pkgs.gnused}/bin/sed -e "s#__WALLPAPER__#${wallpaperPath}#g" -e "s#__USERHOME__#${userHome}#g" ${./hyprlock.conf} > ${userHome}/.config/hypr/hyprlock.conf
+      cp ${./hypridle.conf} ${userHome}/.config/hypr/hypridle.conf
+      chown -R ${userName}:users ${userHome}/.config/hypr
+      # BTC script for hyprlock
+      cp ${./scripts/hyprlock-btc.sh} ${userHome}/.config/hypr/hyprlock-btc.sh
+      chmod +x ${userHome}/.config/hypr/hyprlock-btc.sh
+      
+      mkdir -p ${userHome}/.config/waybar
+      cp ${./waybar.json} ${userHome}/.config/waybar/config
+      # Theme and scripts for Waybar (cyberpunk aesthetic + custom modules)
+      cp ${./waybar.css} ${userHome}/.config/waybar/style.css
+      mkdir -p ${userHome}/.config/waybar/scripts
+      cp ${./scripts/waybar-dunst.sh} ${userHome}/.config/waybar/scripts/waybar-dunst.sh
+      cp ${./scripts/waybar-public-ip.sh} ${userHome}/.config/waybar/scripts/waybar-public-ip.sh
+      cp ${./scripts/waybar-amd-gpu.sh} ${userHome}/.config/waybar/scripts/waybar-amd-gpu.sh
+      cp ${./scripts/waybar-weather.sh} ${userHome}/.config/waybar/scripts/waybar-weather.sh
+      cp ${./scripts/waybar-brightness.sh} ${userHome}/.config/waybar/scripts/waybar-brightness.sh
+      cp ${./scripts/waybar-btc.py} ${userHome}/.config/waybar/scripts/waybar-btc.py
+      # CoinGecko BTC-only
+      cp ${./scripts/waybar-btc-coingecko.sh} ${userHome}/.config/waybar/scripts/waybar-btc-coingecko.sh
+      cp ${./scripts/waybar-reboot.sh} ${userHome}/.config/waybar/scripts/waybar-reboot.sh
+      cp ${./scripts/waybar-mpris.sh} ${userHome}/.config/waybar/scripts/waybar-mpris.sh
+      chmod +x ${userHome}/.config/waybar/scripts/*.sh
+      chmod +x ${userHome}/.config/waybar/scripts/*.py || true
+      chown -R ${userName}:users ${userHome}/.config/waybar
+      
+      # Create Atuin Fish configuration
+      mkdir -p ${userHome}/.config/fish/conf.d
+      cat > ${userHome}/.config/fish/conf.d/atuin.fish << 'EOF'
+      # Atuin shell history integration
+      if command -q atuin
+        set -g ATUIN_SESSION (atuin uuid)
+        atuin init fish | source
+      end
+      EOF
+      chown -R ${userName}:users ${userHome}/.config/fish
+      # GitHub token export for fish, read from local untracked file if present
+      mkdir -p ${userHome}/.config/secrets
+      chown -R ${userName}:users ${userHome}/.config/secrets
+      chmod 700 ${userHome}/.config/secrets
+      cat > ${userHome}/.config/fish/conf.d/github_token.fish << 'EOF'
+      if test -r ${userHome}/.config/secrets/github_token
+        set -gx GITHUB_TOKEN (string trim (cat ${userHome}/.config/secrets/github_token))
+      end
+      EOF
+      chown -R ${userName}:users ${userHome}/.config/fish
+      # Install crypto-price (u3mur4) for Waybar module
+      mkdir -p ${userHome}/.local/bin
+      chown -R ${userName}:users ${userHome}/.local
+      runuser -l ${userName} -c 'GOBIN=$HOME/.local/bin ${pkgs.go}/bin/go install github.com/u3mur4/crypto-price/cmd/crypto-price@latest' || true
 
+      # Apply GTK theming (Tokyo Night Dark + Papirus-Dark + Bibata cursor)
+      mkdir -p ${userHome}/.config/gtk-3.0
+      cat > ${userHome}/.config/gtk-3.0/settings.ini << 'EOF'
+      [Settings]
+      gtk-theme-name=Tokyonight-Dark-B
+      gtk-icon-theme-name=Papirus-Dark
+      gtk-cursor-theme-name=Bibata-Modern-Ice
+      gtk-cursor-theme-size=24
+      gtk-application-prefer-dark-theme=true
+      EOF
+      mkdir -p ${userHome}/.config/gtk-4.0
+      cat > ${userHome}/.config/gtk-4.0/settings.ini << 'EOF'
+      [Settings]
+      gtk-theme-name=Tokyonight-Dark-B
+      gtk-icon-theme-name=Papirus-Dark
+      gtk-cursor-theme-name=Bibata-Modern-Ice
+      gtk-cursor-theme-size=24
+      gtk-application-prefer-dark-theme=true
+      EOF
+      chown -R ${userName}:users ${userHome}/.config/gtk-3.0 ${userHome}/.config/gtk-4.0
 
-  # Fonts
-  fonts.packages = with pkgs; [
-    noto-fonts
-    ubuntu_font_family
-    noto-fonts-emoji
-    liberation_ttf
-    fira-code
-    fira-code-symbols
-    mplus-outline-fonts.githubRelease
-    dina-font
-    fira
-  ];
+      # Configure qt6ct to use Adwaita-Dark and Papirus icons for closer match
+      mkdir -p ${userHome}/.config/qt6ct
+      cat > ${userHome}/.config/qt6ct/qt6ct.conf << 'EOF'
+      [Appearance]
+      style=adwaita-dark
+      icon_theme=Papirus-Dark
+      standard_dialogs=gtk3
+      palette=
+      [Fonts]
+      fixed=@Variant(\0\0\0\x7f\0\0\0\n\0M\0o\0n\0o\0s\0p\0a\0c\0e\0\0\0\0\0\0\0\0\0\x1e\0\0\0\0\0\0\0\0\0\0\0\0\0\0)
+      general=@Variant(\0\0\0\x7f\0\0\0\n\0I\0n\0t\0e\0r\0\0\0\0\0\0\0\0\0\x1e\0\0\0\0\0\0\0\0\0\0\0\0\0\0)
+      [Interface]
+      double_click_interval=400
+      cursor_flash_time=1000
+      buttonbox_layout=0
+      keyboard_scheme=2
+      gui_effects=@Invalid()
+      wheel_scroll_lines=3
+      resolve_symlinks=true
+      single_click_activate=false
+      tabs_behavior=0
+      [SettingsWindow]
+      geometry=@ByteArray(AdnQywADAAAAAAAAB3wAAAQqAAAADwAAAB9AAAAEKgAAAA8AAAAAAAEAAAHfAAAAAQAAAAQAAAAfAAAABCg=)
+      [Troubleshooting]
+      force_raster_widgets=false
+      ignore_platform_theme=false
+      EOF
+      chown -R ${userName}:users ${userHome}/.config/qt6ct
+      # Install rofi brightness menu
+      install -m 0755 ${./scripts/rofi-brightness.sh} ${userHome}/.local/bin/rofi-brightness
+      chown ${userName}:users ${userHome}/.local/bin/rofi-brightness
+    '';
 
-  # Environment
-  environment = {
-    sessionVariables = {
-      NIXOS_OZONE_WL = "1";
-      MOZ_ENABLE_WAYLAND = "1";
-      QT_QPA_PLATFORM = "wayland";
-      GDK_BACKEND = "wayland";
-      # Atuin environment variables
-      ATUIN_SESSION = "";
-      # Cursor theme for consistency across apps
-      XCURSOR_THEME = "Bibata-Modern-Ice";
-    };
-    systemPackages =
-      devTools
-      ++ multimedia
-      ++ utilities
-      ++ systemTools
-      ++ applications
-      ++ gaming
-      ++ gtkApps;
-  };
-
-  # Prefer Hyprland XDG portal
-  xdg.portal = {
-    enable = true;
-    xdgOpenUsePortal = true;
-    # Hyprland module provides its own portal; include only GTK here to avoid duplicate units
-    extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
-    config = {
-      common = {
-        default = [ "hyprland" "gtk" ];
-        "org.freedesktop.impl.portal.ScreenCast" = [ "hyprland" ];
+    # Programs
+    programs = {
+      fish.enable = true;
+      adb.enable = true;
+      virt-manager.enable = true;
+      dconf.enable = true;
+      gamemode.enable = true;
+      thunar = {
+        enable = true;
+        plugins = with pkgs.xfce; [
+          thunar-archive-plugin
+          thunar-volman
+        ];
+      };
+      steam = {
+        enable = true;
+        gamescopeSession.enable = true;
+        remotePlay.openFirewall = true;
+        dedicatedServer.openFirewall = true;
+      };
+      # Hyprland configuration
+      hyprland = {
+        enable = true;
+        xwayland.enable = true;
       };
     };
+
+
+
+    # Fonts
+    fonts.packages = with pkgs; [
+      noto-fonts
+      ubuntu_font_family
+      noto-fonts-emoji
+      liberation_ttf
+      fira-code
+      fira-code-symbols
+      mplus-outline-fonts.githubRelease
+      dina-font
+      fira
+    ];
+
+    # Environment
+    environment = {
+      sessionVariables = {
+        NIXOS_OZONE_WL = "1";
+        MOZ_ENABLE_WAYLAND = "1";
+        QT_QPA_PLATFORM = "wayland";
+        GDK_BACKEND = "wayland";
+        # Atuin environment variables
+        ATUIN_SESSION = "";
+        # Cursor theme for consistency across apps
+        XCURSOR_THEME = "Bibata-Modern-Ice";
+      };
+      systemPackages =
+        devTools
+        ++ multimedia
+        ++ utilities
+        ++ systemTools
+        ++ applications
+        ++ gaming
+        ++ gtkApps;
+    };
+
+    # Prefer Hyprland XDG portal
+    xdg.portal = {
+      enable = true;
+      xdgOpenUsePortal = true;
+      # Hyprland module provides its own portal; include only GTK here to avoid duplicate units
+      extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
+      config = {
+        common = {
+          default = [ "hyprland" "gtk" ];
+          "org.freedesktop.impl.portal.ScreenCast" = [ "hyprland" ];
+        };
+      };
+    };
+
+    # Make Qt apps follow GNOME/GTK settings for closer match to GTK theme
+    qt = {
+      enable = true;
+      platformTheme = "gnome";
+      style = "adwaita-dark";
+    };
+
+    # Nix settings
+    nix.settings.experimental-features = ["nix-command" "flakes"];
+    nixpkgs.config.allowUnfree = true;
+    nixpkgs.config.permittedInsecurePackages = [
+      "libsoup-2.74.3"
+    ];
+
+    # System version
+    system.stateVersion = "23.11";
   };
-
-  # Make Qt apps follow GNOME/GTK settings for closer match to GTK theme
-  qt = {
-    enable = true;
-    platformTheme = "gnome";
-    style = "adwaita-dark";
-  };
-
-  # Nix settings
-  nix.settings.experimental-features = ["nix-command" "flakes"];
-  nixpkgs.config.allowUnfree = true;
-  nixpkgs.config.permittedInsecurePackages = [
-    "libsoup-2.74.3"
-  ];
-
-  # System version
-  system.stateVersion = "23.11";
-} 
+}
